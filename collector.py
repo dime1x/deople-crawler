@@ -55,8 +55,7 @@ HTTP_TIMEOUT = 12
 # 只收录这些状态码
 ACCEPT_STATUS = set(range(200, 400))
 
-# 内存去重上限
-MAX_SEEN = 100000
+# 采集进程生命周期内保留已见过的域名主体，避免缓存清空后重复采集
 
 # 日志
 logging.basicConfig(
@@ -80,6 +79,10 @@ def normalize_domain(raw_domain):
 
     if not domain:
         return None
+
+    # www 与裸域名视为同一个域名，采集时统一去掉 www.
+    if domain.startswith("www."):
+        domain = domain[4:]
 
     # 排除通配符
     if domain.startswith("*."):
@@ -108,8 +111,7 @@ def normalize_domain(raw_domain):
     if dot_count == 2:
 
         allowed = (
-            domain.startswith("www.")
-            or domain.endswith(".pages.dev")
+            domain.endswith(".pages.dev")
             or domain.endswith(".co.uk")
         )
 
@@ -149,6 +151,27 @@ def normalize_domain(raw_domain):
             return None
 
     return domain
+
+
+def domain_identity_key(domain):
+    """生成跨后缀去重键：coinsbee.ru / coinsbee.cn -> coinsbee。"""
+
+    if not domain:
+        return None
+
+    domain = domain.strip().lower().rstrip(".")
+
+    if domain.startswith("www."):
+        domain = domain[4:]
+
+    labels = domain.split(".")
+
+    # 处理已允许的多段公共后缀/平台后缀
+    if domain.endswith(".co.uk") or domain.endswith(".pages.dev"):
+        return labels[-3] if len(labels) >= 3 else None
+
+    # 普通域名取后缀前面的主体名称
+    return labels[-2] if len(labels) >= 2 else None
 
 
 # ==================================================
@@ -370,19 +393,20 @@ async def worker(queue, result_queue, client, seen, seen_lock):
 
         domain = await queue.get()
 
+        identity_key = domain_identity_key(domain)
+        reserved = False
+        accepted = False
+
         try:
 
-            # 内存去重
+            # 按域名主体去重，不区分 .com / .cn / .ru 等后缀
             async with seen_lock:
 
-                if domain in seen:
+                if not identity_key or identity_key in seen:
                     continue
 
-                seen.add(domain)
-
-                if len(seen) > MAX_SEEN:
-                    seen.clear()
-                    seen.add(domain)
+                seen.add(identity_key)
+                reserved = True
 
             # 检查网站
             result = await check_website(
@@ -393,11 +417,19 @@ async def worker(queue, result_queue, client, seen, seen_lock):
             if result:
 
                 await result_queue.put(result)
+                accepted = True
 
                 logger.info(
-                    "网站合格：%s | HTTP %s",
+                    "网站合格：%s | 去重键：%s | HTTP %s",
                     domain,
+                    identity_key,
                     result["http_status"]
+                )
+            else:
+                logger.info(
+                    "网站未通过检测，释放去重键：%s | %s",
+                    identity_key,
+                    domain
                 )
 
         except Exception as e:
@@ -409,6 +441,11 @@ async def worker(queue, result_queue, client, seen, seen_lock):
             )
 
         finally:
+            # 失败的网站不占用主体名称，允许后续其他后缀再次尝试
+            if reserved and not accepted:
+                async with seen_lock:
+                    seen.discard(identity_key)
+
 
             queue.task_done()
 
