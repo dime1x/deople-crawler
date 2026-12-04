@@ -7,7 +7,7 @@ from database import _query, _rows
 BATCH_SIZE = max(1, int(os.getenv("QUALITY_BATCH_SIZE", "100")))
 # 7 bind parameters per website; cap at 14 to stay below a 100-parameter SQL limit.
 BULK_UPDATE_SIZE = max(1, min(int(os.getenv("QUALITY_BULK_UPDATE_SIZE", "14")), 14))
-MAX_PER_RUN = max(0, int(os.getenv("QUALITY_MAX_PER_RUN", "2000")))
+MAX_PER_RUN = max(0, int(os.getenv("QUALITY_MAX_PER_RUN", "5000")))
 
 QUALIFIED_SCORE = 65
 REVIEW_SCORE = 40
