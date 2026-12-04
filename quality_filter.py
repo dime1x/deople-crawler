@@ -224,7 +224,8 @@ def save_quality_results(items):
             quality_reason = (SELECT quality_reason FROM updates WHERE updates.domain = websites.domain),
             richness_score = (SELECT richness_score FROM updates WHERE updates.domain = websites.domain),
             richness_reason = (SELECT richness_reason FROM updates WHERE updates.domain = websites.domain),
-            quality_checked_at = (SELECT quality_checked_at FROM updates WHERE updates.domain = websites.domain)
+            quality_checked_at = (SELECT quality_checked_at FROM updates WHERE updates.domain = websites.domain),
+            updated_at = (SELECT quality_checked_at FROM updates WHERE updates.domain = websites.domain)
         WHERE quality_status IS NULL
           AND domain IN (SELECT domain FROM updates)
     """
