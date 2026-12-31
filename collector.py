@@ -27,8 +27,7 @@ if not CERTSTREAM_API_KEY:
     )
 
 CERTSTREAM_URL = (
-    "wss://api.certstream.dev/?"
-    + urlencode({"key": CERTSTREAM_API_KEY})
+    "wss://certstream.calidog.io/"
 )
 
 # 同时检测的网站数量
